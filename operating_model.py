@@ -101,50 +101,45 @@ def build_operating_model(historicals: pd.DataFrame, assumptions: dict, forecast
 # =========================================================
 # Execution Simulation (Bridging Phase 1 to Phase 2)
 # =========================================================
+if __name__ == "__main__":
+    # 1. Mock Phase 1 Output (The Baseline Reality)
+    phase_1_output = pd.DataFrame({
+        '2025': {  # Base Year
+            'Total Revenue': 1000.0,
+            'COGS': 400.0,
+            'SG&A': 350.0,
+            'EBIT': 250.0,
+            'Net PP&E': 500.0,
+            'Accounts Receivable': 120.0,
+            'Inventory': 65.0,
+            'Accounts Payable': 45.0
+        }
+    })
 
-# 1. Mock Phase 1 Output (The Baseline Reality)
-# Note: In production, this DataFrame is returned by your 01_data_ingestion.py script.
-phase_1_output = pd.DataFrame({
-    '2025': {  # Base Year
-        'Total Revenue': 1000.0, 
-        'COGS': 400.0,
-        'SG&A': 350.0,
-        'EBIT': 250.0,
-        'Net PP&E': 500.0, 
-        'Accounts Receivable': 120.0, 
-        'Inventory': 65.0, 
-        'Accounts Payable': 45.0
+    # 2. Institutional Assumptions Matrix (The "Base Case")
+    scenario_base = {
+        'Revenue Growth': 0.08,
+        'COGS Margin': 0.40,
+        'SG&A Margin': 0.35,
+        'Tax Rate': 0.21,
+        'DSO': 45,
+        'DIO': 60,
+        'DPO': 40,
+        'CapEx (% of Rev)': 0.05,
+        'D&A (% of PP&E)': 0.10
     }
-})
 
-# 2. Institutional Assumptions Matrix (The "Base Case")
-scenario_base = {
-    'Revenue Growth': 0.08,     # 8% top-line growth
-    'COGS Margin': 0.40,        # COGS as 40% of revenue
-    'SG&A Margin': 0.35,        # SG&A as 35% of revenue
-    'Tax Rate': 0.21,           # Statutory corporate tax rate
-    
-    # Working Capital Drivers (Days)
-    'DSO': 45,                  # Accounts Receivable Collection Period
-    'DIO': 60,                  # Days Inventory Held
-    'DPO': 40,                  # Days to Pay Suppliers
-    
-    # Reinvestment Drivers
-    'CapEx (% of Rev)': 0.05,   # Capital Expenditures mapping to revenue growth
-    'D&A (% of PP&E)': 0.10     # Depreciation schedule (10% of existing asset base)
-}
+    # 3. Execute Engine
+    operating_model_df = build_operating_model(phase_1_output, scenario_base)
 
-# 3. Execute Engine
-operating_model_df = build_operating_model(phase_1_output, scenario_base)
+    # 4. Professional Formatting for Terminal Output
+    print("\n--- INSTITUTIONAL OPERATING MODEL: 5-YEAR PROJECTION ---")
+    print("\n[ Income Statement & Cash Generation ]")
+    print(operating_model_df.loc[['Total Revenue', 'EBIT', 'NOPAT', 'Unlevered FCF']].to_string())
 
-# 4. Professional Formatting for Terminal Output
-print("\n--- INSTITUTIONAL OPERATING MODEL: 5-YEAR PROJECTION ---")
-print("\n[ Income Statement & Cash Generation ]")
-print(operating_model_df.loc[['Total Revenue', 'EBIT', 'NOPAT', 'Unlevered FCF']].to_string())
+    print("\n[ Net Working Capital Schedule ]")
+    print(operating_model_df.loc[['Accounts Receivable', 'Inventory', 'Accounts Payable', 'Change in NWC']].to_string())
 
-print("\n[ Net Working Capital Schedule ]")
-print(operating_model_df.loc[['Accounts Receivable', 'Inventory', 'Accounts Payable', 'Change in NWC']].to_string())
-
-print("\n[ PP&E Roll-Forward ]")
-print(operating_model_df.loc[['Beginning PP&E', 'CapEx', 'D&A', 'Ending PP&E']].to_string())
-print("\n")
+    print("\n[ PP&E Roll-Forward ]")
+    print(operating_model_df.loc[['Beginning PP&E', 'CapEx', 'D&A', 'Ending PP&E']].to_string())
+    print("\n")
