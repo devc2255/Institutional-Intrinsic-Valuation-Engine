@@ -131,7 +131,7 @@ if st.sidebar.button("Execute Valuation Pipeline", type="primary", use_container
             
             tv_assumptions = {'Perpetuity Growth Rate': pgr}
             cap_struct = {
-                'Cash': historical_df.loc['Total Current Assets'].iloc[-1] * 0.4,
+                'Cash': historical_df.loc['Cash'].iloc[-1] if 'Cash' in historical_df.index else historical_df.loc['Total Current Assets'].iloc[-1] * 0.4,
                 'Total Debt': live_wacc_profile['Total Debt'],
                 'Shares Outstanding': live_wacc_profile['Market Cap (Equity Value)'] / current_price,
                 'Current Price': current_price
