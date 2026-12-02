@@ -82,7 +82,23 @@ def build_historical_model(ticker_symbol: str) -> pd.DataFrame:
     else:
         # Synthetic Proxy: AR + Inventory + estimated cash (15% of Revenue)
         clean_data['Total Current Assets'] = clean_data['Accounts Receivable'] + clean_data['Inventory'] + (clean_data['Total Revenue'] * 0.15)
+    
+    # Handle SG&A
+    if 'Selling General And Administration' in inc_stmt.index:
+        clean_data['SG&A'] = inc_stmt.loc['Selling General And Administration']
+    elif 'Selling General Administrative' in inc_stmt.index:
+        clean_data['SG&A'] = inc_stmt.loc['Selling General Administrative']
+    else:
+        clean_data['SG&A'] = clean_data['Total Revenue'] * 0.14
 
+    # Handle Cash
+    if 'Cash And Cash Equivalents' in balance_sheet.index:
+        clean_data['Cash'] = balance_sheet.loc['Cash And Cash Equivalents']
+    elif 'Cash Cash Equivalents And Short Term Investments' in balance_sheet.index:
+        clean_data['Cash'] = balance_sheet.loc['Cash Cash Equivalents And Short Term Investments']
+    else:
+        clean_data['Cash'] = clean_data['Total Current Assets'] * 0.4
+    
     # ---------------------------------------------------------
     # 3. Compile and Format
     # ---------------------------------------------------------
@@ -106,26 +122,22 @@ def extract_historical_baselines(historical_df: pd.DataFrame) -> dict:
         avg_rev_growth = float(yoy_growth.mean())
         
         # 2. Calculate historical COGS Margin (Average of last 3 years)
-        # Note: If your yfinance script names it 'Cost Of Revenue', adjust the key accordingly
-        cogs_key = 'Cost Of Revenue' if 'Cost Of Revenue' in historical_df.index else 'Total COGS'
-        if cogs_key in historical_df.index:
-            cogs_margin = (historical_df.loc[cogs_key] / rev_series).iloc[-3:].mean()
+        if 'COGS' in historical_df.index:
+            cogs_margin = (historical_df.loc['COGS'] / rev_series).iloc[-3:].mean()
         else:
-            cogs_margin = 0.55 # Safe fallback institutional baseline
+            cogs_margin = 0.55  # Safe fallback institutional baseline
             
         # 3. Calculate historical SG&A Margin (Average of last 3 years)
-        sga_key = 'Selling General Administrative' if 'Selling General Administrative' in historical_df.index else 'SG&A Expense'
-        if sga_key in historical_df.index:
-            sga_margin = (historical_df.loc[sga_key] / rev_series).iloc[-3:].mean()
+        if 'SG&A' in historical_df.index:
+            sga_margin = (historical_df.loc['SG&A'] / rev_series).iloc[-3:].mean()
         else:
-            sga_margin = 0.14 # Safe fallback institutional baseline
+            sga_margin = 0.14  # Safe fallback institutional baseline
 
         return {
-            'Revenue Growth': max(min(avg_rev_growth, 0.50), -0.10), # Bound within realistic slider limits
+            'Revenue Growth': max(min(avg_rev_growth, 0.50), -0.10),
             'COGS Margin': max(min(float(cogs_margin), 0.90), 0.10),
             'SG&A Margin': max(min(float(sga_margin), 0.50), 0.05)
         }
     except Exception as e:
-        # Return standard Apple-like baselines if historical calculations fail due to row-label mismatches
         print(f"[Warning] Baseline extraction defaulted due to index mapping: {e}")
         return {'Revenue Growth': 0.05, 'COGS Margin': 0.55, 'SG&A Margin': 0.14}
