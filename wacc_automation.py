@@ -1,6 +1,7 @@
 import yfinance as yf
 import numpy as np
 
+
 def fetch_live_wacc_inputs(ticker_symbol: str, erp_assumption: float = 0.055) -> dict:
     """
     Fetches real-time market risk parameters via yfinance and calculates WACC.
@@ -8,13 +9,12 @@ def fetch_live_wacc_inputs(ticker_symbol: str, erp_assumption: float = 0.055) ->
     """
     print(f"[WACC Automation] Scanning live market risk profile for {ticker_symbol.upper()}...")
     ticker = yf.Ticker(ticker_symbol)
-    
+
     # ---------------------------------------------------------
     # 1. Risk-Free Rate (Rf) Fetching & Fallback
     # ---------------------------------------------------------
     try:
         tnx = yf.Ticker("^TNX")
-        # Pull latest close for 10-Yr US Treasury Yield
         rf = tnx.history(period="1d")['Close'].iloc[-1] / 100
         if np.isnan(rf) or rf <= 0:
             rf = 0.0425  # Fallback to historical baseline (4.25%)
@@ -44,7 +44,9 @@ def fetch_live_wacc_inputs(ticker_symbol: str, erp_assumption: float = 0.055) ->
     # Total Debt extraction from balance sheet
     try:
         bs = ticker.balance_sheet
-        if 'Long Term Debt' in bs.index:
+        if 'Total Debt' in bs.index:
+            total_debt = bs.loc['Total Debt'].iloc[0]
+        elif 'Long Term Debt' in bs.index:
             total_debt = bs.loc['Long Term Debt'].iloc[0]
         else:
             total_debt = market_cap * 0.05  # Standard conservative debt proxy
@@ -58,10 +60,14 @@ def fetch_live_wacc_inputs(ticker_symbol: str, erp_assumption: float = 0.055) ->
     # ---------------------------------------------------------
     try:
         inc_stmt = ticker.financials
-        ebit = inc_stmt.loc['EBIT'].iloc[0] if 'EBIT' in inc_stmt.index else 1.0
+        ebt = (
+            inc_stmt.loc['Pretax Income'].iloc[0]
+            if 'Pretax Income' in inc_stmt.index
+            else inc_stmt.loc['EBIT'].iloc[0] if 'EBIT' in inc_stmt.index else 1.0
+        )
         tax_prov = inc_stmt.loc['Tax Provision'].iloc[0] if 'Tax Provision' in inc_stmt.index else 0.0
-        
-        tax_rate = tax_prov / ebit if ebit > 0 else 0.21
+
+        tax_rate = tax_prov / ebt if ebt > 0 else 0.21
         if np.isnan(tax_rate) or tax_rate < 0 or tax_rate > 0.5:
             tax_rate = 0.21  # Standard US Corporate Tax baseline fallback
     except Exception:
@@ -73,14 +79,14 @@ def fetch_live_wacc_inputs(ticker_symbol: str, erp_assumption: float = 0.055) ->
     # 5. Core WACC Mathematical Blend
     # ---------------------------------------------------------
     cost_of_equity = rf + (beta * erp_assumption)
-    
+
     total_capital = market_cap + total_debt
     weight_of_equity = market_cap / total_capital
     weight_of_debt = total_debt / total_capital
-    
+
     # Blended After-Tax WACC formula
     calculated_wacc = (weight_of_equity * cost_of_equity) + (weight_of_debt * cost_of_debt * (1 - tax_rate))
-    
+
     # Ultimate sanity check gatekeeper
     if np.isnan(calculated_wacc):
         calculated_wacc = 0.090  # 9.0% standard discount anchor to keep pipeline alive
@@ -95,15 +101,11 @@ def fetch_live_wacc_inputs(ticker_symbol: str, erp_assumption: float = 0.055) ->
         'Tax Rate': float(tax_rate),
         'Total Debt': float(total_debt),
         'Market Cap (Equity Value)': float(market_cap),
-        
-        # Extended keys required by Phase 3B and Phase 4
         'Risk Free Rate': float(rf),
         'Risk-Free Rate': float(rf),
         'Beta': float(beta),
         'ERP': float(erp_assumption),
         'Equity Risk Premium': float(erp_assumption),
-        
-        # Capital structure weights explicitly required by dcf_valuation.py
         'Weight of Equity': float(weight_of_equity),
         'Weight of Debt': float(weight_of_debt)
     }
